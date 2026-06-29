@@ -126,7 +126,15 @@
           "out_subdir": "clients/r2r/coco",
           "output_glob": ["news.dsk", "*.dsk"],
           "enabled": false,
-          "notes": "Upstream code-size bug: program_end exceeds limit $7e00."
+          "notes": "CoCo 1/2 build overflows memory: program_end exceeds limit $7e00 by ~44 bytes with the default --org=2200 layout. Use the coco3 platform instead."
+        },
+        {
+          "name": "coco3",
+          "script": "make -C /workspace/clients coco LDFLAGS_EXTRA_COCO=\"--org=1000 --limit=7E00\" && cp /workspace/clients/r2r/coco/news.dsk /workspace/clients/r2r/coco/news-coco3.dsk",
+          "out_subdir": "clients/r2r/coco",
+          "output_glob": ["news-coco3.dsk"],
+          "enabled": true,
+          "notes": "CoCo 3 only. Same source (the binary detects CoCo 3 at runtime via isCoCo3), but built with the CoCo 3 memory layout --org=1000 (vs 2200 for CoCo 1/2), which gives enough headroom for the code that overflows on CoCo 1/2. Output renamed to news-coco3.dsk to make the target clear and avoid ambiguity with the CoCo 1/2 disk."
         }
       ],
       "enabled": true
