@@ -1,0 +1,204 @@
+{
+  "scp": {
+    "user": "dillera",
+    "host": "actual.diller.org",
+    "path": "/home/dillera/_services/tnfs/server_root/AUTOBUILD/",
+    "port": 22,
+    "ssh_key": ""
+  },
+  "defoogi_path": "/usr/local/bin/defoogi",
+  "build_notes": {
+    "_comment": "Hard-won quirks for building these retro projects with defoogi. Informational only; not read by monitor.py.",
+    "colima_required": "defoogi needs a running Docker daemon. On macOS we use Colima (no Docker Desktop). monitor.py self-heals via 'colima start' if the daemon is down. Colima only mounts $HOME into its VM, so repos MUST live under your home dir — paths under /tmp or /private/tmp are invisible to the container (the /workspace bind mount comes up empty).",
+    "defoogi_cd_bug": "defoogi mounts your current dir at /workspace but cntnr-init then does 'cd $HOSTDIR' (the host path), which fails inside the container and leaves you in '/'. So make runs in the wrong dir. ALWAYS reference /workspace explicitly in build scripts (e.g. 'make -C /workspace/<subdir>') rather than relying on the working directory.",
+    "mount_repo_root": "Builds mount the REPO ROOT at /workspace (not a platform subdir), because several Makefiles include files from sibling/parent dirs (e.g. apple2 pulling ../makefiles). Per-platform scripts cd/-C into /workspace/<subdir> as needed.",
+    "build_target_varies": "There is no universal target. Self-contained cc65 makefiles use 'make disk'; some commodore ports use 'make dist'; Mekkogx repos use 'make <platform>' (artifacts land in r2r/<platform>/). Check each Makefile.",
+    "output_exists_wins": "Several upstream Makefiles exit non-zero on a hardcoded post step (e.g. coco's 'cp ... /tnfs/coco/' deploy) AFTER the disk is built. monitor.py treats a platform as success if expected output files exist even when make returns non-zero.",
+    "case_collision_macos": "fujinet-news atari has two real files differing only in case (HTTP_CLIENT.pas stub vs http_client.pas source). macOS case-insensitive FS can't hold both, corrupting the checkout. Fix: that platform's script does a fresh 'git clone' into /tmp INSIDE the container (Linux = case-sensitive), builds there, then copies the artifact back to /workspace. fujinet-weather atari has no such collision.",
+    "atari_pascal_two_stage": "fujinet-news atari (Mad Pascal) is a two-stage build: first assemble http_client.asm -> http_client.xex (embedded via the webclient.rc resource: 'REQUEST_VECTOR DOSFILE http_client.xex'), THEN 'make atari-pas'. Plain 'make atari-pas' fails with E41 ResourceFileNotFound because nothing builds the .xex first. See build_http_client.bat.",
+    "nasm_missing": "fujinet-msdos: fmall and freset need nasm, which is NOT in the defoogi image (upstream CI installs it separately). We exclude them with 'FMALL= FRESET=' overrides. Everything else uses Watcom (wcc/wasm), which IS present; mformat (mtools) is present for disk images.",
+    "msdos_iss_separate": "fujinet-msdos: the top-level GNUmakefile does NOT build the iss/ subdir — it has its own makefile. iss is a separate platform entry; it needs sys/print.obj built first and emits a harmless 'fujicoms.lib not found' warning (clibs.lib covers it).",
+    "filename_collisions_on_upload": "Within one repo, c16/c64/vic20 all emit the same basename (e.g. news.prg). All platforms share one SCP dir, so monitor.py disambiguates colliding names by appending the platform (news-c64.prg). Distinct names are left unchanged. Cross-repo collisions are not handled (today they differ by product name, e.g. iss.* vs weather.*).",
+    "missing_tools": "Known tools absent from the defoogi image: nasm/yasm (fmall, freset, lynx 'sprpck'). Disabled platforms relying on these are marked enabled=false with a per-platform note."
+  },
+  "repos": [
+    {
+      "url": "https://github.com/FujiNetWIFI/fujinet-iss-tracker",
+      "name": "fujinet-iss-tracker",
+      "branch": "main",
+      "notes": "ISS Tracker. Repo root is mounted at /workspace; each platform Makefile lives in its own subdir. Build systems differ per platform, so each has its own script + output_glob. c64/lynx/adam are disabled (broken upstream / missing tools).",
+      "platforms": [
+        {
+          "name": "atari",
+          "script": "make -C /workspace/atari disk",
+          "output_glob": ["*.atr"],
+          "enabled": true
+        },
+        {
+          "name": "apple2",
+          "script": "chmod +x /workspace/apple-tools/*.sh && make -C /workspace/apple2 disk",
+          "output_glob": ["*.po"],
+          "enabled": true
+        },
+        {
+          "name": "coco",
+          "script": "make -C /workspace/coco dist",
+          "output_glob": ["iss.dsk"],
+          "enabled": true,
+          "notes": "coco Makefile exits non-zero on a hardcoded deploy step; success is judged by output-exists."
+        },
+        {
+          "name": "c64",
+          "script": "make -C /workspace/c64 dist",
+          "output_glob": ["*.d64", "*.po"],
+          "enabled": false,
+          "notes": "Broken upstream: references missing dist.apple2/bootable.po"
+        },
+        {
+          "name": "lynx",
+          "script": "make -C /workspace/lynx all",
+          "output_glob": ["*.lnx"],
+          "enabled": false,
+          "notes": "Needs 'sprpck' tool not present in the defoogi image"
+        },
+        {
+          "name": "adam",
+          "script": "make -C /workspace/adam dsk",
+          "output_glob": ["*.dsk", "*.ddp"],
+          "enabled": false,
+          "notes": "No disk/packaging target in upstream Makefile"
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "url": "https://github.com/FujiNetWIFI/fujinet-news",
+      "name": "fujinet-news",
+      "branch": "main",
+      "notes": "News reader. Repo has server/ and clients/; only the client is built. Single clients/Makefile drives all platforms via 'make <platform>'; ready-2-run artifacts land in clients/r2r/<platform>/. Repo root is mounted at /workspace.",
+      "platforms": [
+        {
+          "name": "adam",
+          "script": "make -C /workspace/clients adam",
+          "out_subdir": "clients/r2r/adam",
+          "output_glob": ["news.ddp"],
+          "enabled": true
+        },
+        {
+          "name": "apple2",
+          "script": "make -C /workspace/clients apple2",
+          "out_subdir": "clients/r2r/apple2",
+          "output_glob": ["news.po"],
+          "enabled": true
+        },
+        {
+          "name": "c16",
+          "script": "make -C /workspace/clients c16",
+          "out_subdir": "clients/r2r/c16",
+          "output_glob": ["news.prg"],
+          "enabled": true
+        },
+        {
+          "name": "c64",
+          "script": "make -C /workspace/clients c64",
+          "out_subdir": "clients/r2r/c64",
+          "output_glob": ["news.prg"],
+          "enabled": true
+        },
+        {
+          "name": "vic20",
+          "script": "make -C /workspace/clients vic20",
+          "out_subdir": "clients/r2r/vic20",
+          "output_glob": ["news.prg"],
+          "enabled": true
+        },
+        {
+          "name": "atari-pas",
+          "script": "rm -rf /tmp/fnnews-atari && git clone --depth 1 --branch main https://github.com/FujiNetWIFI/fujinet-news /tmp/fnnews-atari && (cd /tmp/fnnews-atari/clients/src/atari && mads http_client/http_client.asm -o:http_client.xex) && make -C /tmp/fnnews-atari/clients atari-pas && mkdir -p /workspace/clients/r2r/atari-pas && cp /tmp/fnnews-atari/clients/r2r/atari-pas/news.xex /workspace/clients/r2r/atari-pas/",
+          "out_subdir": "clients/r2r/atari-pas",
+          "output_glob": ["news.xex"],
+          "enabled": true,
+          "notes": "Atari (Mad Pascal). Built from a fresh clone inside the case-sensitive container because the source has a case collision (HTTP_CLIENT.pas vs http_client.pas) that macOS cannot check out. Two-stage: assemble http_client.asm -> http_client.xex (embedded via webclient.rc resource), then 'make atari-pas'. Produces news.xex (no .atr disk rule upstream). Artifact is copied back to /workspace for upload."
+        },
+        {
+          "name": "coco",
+          "script": "make -C /workspace/clients coco",
+          "out_subdir": "clients/r2r/coco",
+          "output_glob": ["news.dsk", "*.dsk"],
+          "enabled": false,
+          "notes": "Upstream code-size bug: program_end exceeds limit $7e00."
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "url": "https://github.com/FujiNetWIFI/fujinet-msdos",
+      "name": "fujinet-msdos",
+      "branch": "main",
+      "scp_subdir": "MSDOS",
+      "notes": "MS-DOS tools. Top-level GNUmakefile builds all executables, collects them into builds/, and 'make disk' creates fn-msdos.img (1.44MB floppy with everything). fmall and freset are excluded (FMALL=/FRESET=) because they need nasm, which is not in the defoogi image. All artifacts upload to the MSDOS subdir.",
+      "platforms": [
+        {
+          "name": "msdos",
+          "script": "make -C /workspace disk FMALL= FRESET=",
+          "out_subdir": "",
+          "output_glob": ["builds/*", "fn-msdos.img"],
+          "enabled": true
+        },
+        {
+          "name": "iss",
+          "script": "make -C /workspace sys/print.obj && make -C /workspace/iss disk",
+          "out_subdir": "iss",
+          "output_glob": ["iss.exe", "iss.img"],
+          "enabled": true,
+          "notes": "ISS tracker for MS-DOS. Has its own makefile/disk target; needs sys/print.obj built first. fujicoms.lib warning is harmless (clibs.lib covers it)."
+        }
+      ],
+      "enabled": true
+    },
+    {
+      "url": "https://github.com/FujiNetWIFI/fujinet-weather",
+      "name": "fujinet-weather",
+      "branch": "main",
+      "notes": "Weather app on the Mekkogx build system (like fujinet-news). Repo root is mounted at /workspace; 'make <platform>' produces ready-2-run artifacts in r2r/<platform>/. The msdos/ dir is shared source (coco3 charset), not a buildable platform.",
+      "platforms": [
+        {
+          "name": "adam",
+          "script": "make -C /workspace adam",
+          "out_subdir": "r2r/adam",
+          "output_glob": ["weather.ddp"],
+          "enabled": true
+        },
+        {
+          "name": "apple2",
+          "script": "make -C /workspace apple2",
+          "out_subdir": "r2r/apple2",
+          "output_glob": ["weather.po"],
+          "enabled": true
+        },
+        {
+          "name": "atari-pas",
+          "script": "make -C /workspace atari-pas",
+          "out_subdir": "r2r/atari-pas",
+          "output_glob": ["weather.atr"],
+          "enabled": true
+        },
+        {
+          "name": "c64",
+          "script": "make -C /workspace c64",
+          "out_subdir": "r2r/c64",
+          "output_glob": ["weather.prg"],
+          "enabled": true
+        },
+        {
+          "name": "coco",
+          "script": "make -C /workspace coco",
+          "out_subdir": "r2r/coco",
+          "output_glob": ["weather.dsk"],
+          "enabled": true
+        }
+      ],
+      "enabled": true
+    }
+  ]
+}

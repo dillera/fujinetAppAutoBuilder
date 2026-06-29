@@ -1,0 +1,7 @@
+state/
+repos/
+logs/
+defoogi-src/
+__pycache__/
+*.pyc
+.claude/settings.local.json
