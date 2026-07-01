@@ -329,6 +329,47 @@ def ensure_docker():
     logging.info("Colima started; Docker daemon is reachable.")
 
 
+def update_defoogi_image(config):
+    """Pull the defoogi Docker image and report whether it was updated.
+
+    Compares the image ID before and after `docker pull` so a daily run picks
+    up new compiler/toolchain versions automatically. Non-fatal: a failed pull
+    (e.g. offline) logs a warning and falls back to the existing local image.
+    """
+    image = config.get("defoogi_image", "fozztexx/defoogi:latest")
+
+    def image_id():
+        r = subprocess.run(
+            ["docker", "image", "inspect", "--format", "{{.Id}}", image],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+        )
+        return r.stdout.strip() if r.returncode == 0 else None
+
+    before = image_id()
+    logging.info(f"Checking for a newer defoogi image ({image})...")
+    pull = subprocess.run(
+        ["docker", "pull", image],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    )
+    if pull.returncode != 0:
+        last_line = (pull.stdout.strip().splitlines() or [""])[-1]
+        if before:
+            logging.warning(
+                f"docker pull {image} failed; using existing local image. "
+                f"({last_line})"
+            )
+            return
+        raise RuntimeError(f"docker pull {image} failed and no local image exists")
+
+    after = image_id()
+    if before is None:
+        logging.info(f"Pulled defoogi image {image} (was not present locally)")
+    elif before != after:
+        logging.info(f"Updated defoogi image {image} to a newer version")
+    else:
+        logging.info("defoogi image is already up to date")
+
+
 def parse_args():
     p = argparse.ArgumentParser(
         description="Monitor GitHub repos, build with defoogi, SCP output to server."
@@ -348,6 +389,10 @@ def parse_args():
                    help="Enable debug-level logging.")
     p.add_argument("--repo", metavar="NAME", action="append",
                    help="Only process the named repo (repeatable).")
+    p.add_argument("--no-image-update", action="store_true",
+                   help="Skip checking/pulling a newer defoogi Docker image.")
+    p.add_argument("--update-image", action="store_true",
+                   help="Only check/pull a newer defoogi image, then exit.")
     return p.parse_args()
 
 
@@ -372,6 +417,16 @@ def main():
     except Exception as e:
         logging.error(f"Docker not available: {e}")
         sys.exit(1)
+
+    if not args.no_image_update:
+        try:
+            update_defoogi_image(config)
+        except Exception as e:
+            logging.error(f"defoogi image update failed: {e}")
+            sys.exit(1)
+    if args.update_image:
+        logging.info("=== Done: image update only ===")
+        sys.exit(0)
 
     built = 0
     errors = 0

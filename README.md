@@ -40,6 +40,8 @@ Then edit `config.json` — set the `scp` destination and review the `repos`.
 ./monitor.py --repo NAME     # only this repo (repeatable)
 ./monitor.py --force --live  # real build + upload, watched live, but don't advance SHA
 ./monitor.py --no-scp        # build but don't upload (dry run)
+./monitor.py --update-image  # only check/pull a newer defoogi image, then exit
+./monitor.py --no-image-update  # skip the defoogi image check this run
 ./monitor.py --help
 ```
 
@@ -54,11 +56,15 @@ A scheduled daily run is installed with `./install-schedule.sh`.
   SCP path (optionally under a per-repo `scp_subdir`).
 - The monitor **self-heals** Docker by running `colima start` if the daemon is
   down, so the daily job survives reboots.
+- Each run **checks for a newer defoogi image** (`docker pull`) and logs whether
+  it updated, so new compiler/toolchain versions are picked up automatically.
+  Override the image name with `defoogi_image` in `config.json`.
 
 ## Configuration (`config.json`)
 
 - `scp` — upload destination (`user`, `host`, `path`, `port`, `ssh_key`).
 - `defoogi_path` — path to the installed `defoogi` script.
+- `defoogi_image` — Docker image to pull/run (default `fozztexx/defoogi:latest`).
 - `build_notes` — informational record of hard-won per-repo build quirks
   (ignored by the code; read it before touching a repo's build).
 - `repos[]` — each repo has `url`, `name`, `branch`, optional `scp_subdir`,

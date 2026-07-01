@@ -124,17 +124,9 @@
           "name": "coco",
           "script": "make -C /workspace/clients coco",
           "out_subdir": "clients/r2r/coco",
-          "output_glob": ["news.dsk", "*.dsk"],
-          "enabled": false,
-          "notes": "CoCo 1/2 build overflows memory: program_end exceeds limit $7e00 by ~44 bytes with the default --org=2200 layout. Use the coco3 platform instead."
-        },
-        {
-          "name": "coco3",
-          "script": "make -C /workspace/clients coco LDFLAGS_EXTRA_COCO=\"--org=1000 --limit=7E00\" && cp /workspace/clients/r2r/coco/news.dsk /workspace/clients/r2r/coco/news-coco3.dsk",
-          "out_subdir": "clients/r2r/coco",
-          "output_glob": ["news-coco3.dsk"],
+          "output_glob": ["news.dsk"],
           "enabled": true,
-          "notes": "CoCo 3 only. Same source (the binary detects CoCo 3 at runtime via isCoCo3), but built with the CoCo 3 memory layout --org=1000 (vs 2200 for CoCo 1/2), which gives enough headroom for the code that overflows on CoCo 1/2. Output renamed to news-coco3.dsk to make the target clear and avoid ambiguity with the CoCo 1/2 disk."
+          "notes": "CoCo 1/2/3. Builds with the default --org=2200 layout; the binary detects CoCo 3 at runtime (isCoCo3), so one disk covers all models. (Previously overflowed memory with older cmoc and needed a coco3-only --org=1000 workaround; the newer cmoc in the defoogi image fits within the limit, so the workaround was removed.)"
         }
       ],
       "enabled": true
@@ -144,11 +136,11 @@
       "name": "fujinet-msdos",
       "branch": "main",
       "scp_subdir": "MSDOS",
-      "notes": "MS-DOS tools. Top-level GNUmakefile builds all executables, collects them into builds/, and 'make disk' creates fn-msdos.img (1.44MB floppy with everything). fmall and freset are excluded (FMALL=/FRESET=) because they need nasm, which is not in the defoogi image. All artifacts upload to the MSDOS subdir.",
+      "notes": "MS-DOS tools. Top-level GNUmakefile builds all executables, collects them into builds/, and 'make disk' creates fn-msdos.img (1.44MB floppy with everything). All artifacts upload to the MSDOS subdir. (Previously fmall/freset were excluded because they need nasm; the defoogi image now includes nasm, so the full build works.)",
       "platforms": [
         {
           "name": "msdos",
-          "script": "make -C /workspace disk FMALL= FRESET=",
+          "script": "make -C /workspace disk",
           "out_subdir": "",
           "output_glob": ["builds/*", "fn-msdos.img"],
           "enabled": true
